@@ -4,13 +4,18 @@ pragma solidity 0.8.26;
 import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import {TokenTestBase} from "./helpers/TokenTestBase.sol";
 
+/// forge-config: default.fuzz.runs = 1024
 contract SoothTokenFuzzTest is TokenTestBase {
     function testFuzz_transferDeliversExactAmount(address recipient, uint256 amount) public {
-        vm.assume(recipient != address(0) && recipient != address(this));
+        recipient = address(uint160(bound(uint160(recipient), 1, type(uint160).max)));
         amount = bound(amount, 0, SUPPLY);
         assertTrue(token.transfer(recipient, amount));
-        assertEq(token.balanceOf(recipient), amount);
-        assertEq(token.balanceOf(address(this)), SUPPLY - amount);
+        if (recipient == address(this)) {
+            assertEq(token.balanceOf(address(this)), SUPPLY);
+        } else {
+            assertEq(token.balanceOf(recipient), amount);
+            assertEq(token.balanceOf(address(this)), SUPPLY - amount);
+        }
         assertEq(token.totalSupply(), SUPPLY);
     }
 
@@ -26,8 +31,8 @@ contract SoothTokenFuzzTest is TokenTestBase {
     }
 
     function testFuzz_finiteAllowanceIsConsumedExactly(uint256 approval, uint256 amount) public {
-        approval = bound(approval, 0, SUPPLY);
-        amount = bound(amount, 0, approval);
+        approval = bound(approval, 0, type(uint256).max - 1);
+        amount = bound(amount, 0, approval < SUPPLY ? approval : SUPPLY);
         assertTrue(token.approve(spender, approval));
         vm.prank(spender);
         assertTrue(token.transferFrom(address(this), alice, amount));
